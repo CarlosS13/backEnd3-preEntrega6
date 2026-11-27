@@ -1,4 +1,6 @@
 import express from "express";
+import swaggerUi from "swagger-ui-express";
+import { swaggerSpec } from "./config/swagger.js";
 import productRoutes from "./routes/product.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import mockRoutes from "./routes/mock.routes.js";
@@ -17,6 +19,8 @@ app.use((req, res, next) => {
   logger.http(`${req.method} ${req.originalUrl}`);
   next();
 });
+
+app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 app.get("/health", (req, res) => {
   logger.info("Healthcheck solicitado en /health");

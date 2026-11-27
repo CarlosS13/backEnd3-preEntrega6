@@ -1,6 +1,6 @@
-# ShipNow API — Pre-entrega Módulo 4 (Logging y monitoreo básico)
+# ShipNow API — Pre-entrega Módulo 5 (Documentación de API con Swagger)
 
-API de **ShipNow** organizada bajo una arquitectura por capas (**Controller → Service → Repository**), con validación de variables de entorno al arranque, constantes inmutables de dominio, módulo de **mocking** y **carga controlada de datos de prueba (`seed`)**, **sistema centralizado de manejo de errores** mediante errores personalizados, diccionario de errores y middleware global, y **logging centralizado con Winston** con rotación diaria de archivos.
+API de **ShipNow** organizada bajo una arquitectura por capas (**Controller → Service → Repository**), con validación de variables de entorno al arranque, constantes inmutables de dominio, módulo de **mocking** y **carga controlada de datos de prueba (`seed`)**, **sistema centralizado de manejo de errores** mediante errores personalizados, diccionario de errores y middleware global, **logging centralizado con Winston** con rotación diaria de archivos y **documentación interactiva OpenAPI / Swagger UI**.
 
 ## Estructura del proyecto
 
@@ -16,7 +16,8 @@ shipnow-api/
     ├── config/
     │   ├── index.js
     │   ├── database.js
-    │   └── logger.js
+    │   ├── logger.js
+    │   └── swagger.js
     ├── controllers/
     │   ├── mock.controller.js
     │   ├── product.controller.js
@@ -58,7 +59,7 @@ shipnow-api/
 ### 2. Clonar el repositorio e instalar dependencias
 
 ```bash
-git clone <URL_DE_TU_REPOSITORIO_PRE_ENTREGA_4>
+git clone <URL_DE_TU_REPOSITORIO_PRE_ENTREGA_5>
 cd <CARPETA_DEL_REPOSITORIO>
 npm install
 ```
@@ -95,6 +96,17 @@ npm start
 ```
 
 Una vez iniciado, el servidor quedará disponible en `http://localhost:<PORT>` (por ejemplo, `http://localhost:4000`).
+
+## Documentación interactiva con Swagger (`/api/docs`)
+
+La configuración de OpenAPI 3.0 está separada de las rutas en `src/config/swagger.js` (con `swagger-jsdoc`) y se expone mediante `swagger-ui-express` en:
+
+- **Swagger UI:** `http://localhost:<PORT>/api/docs` (por ejemplo, `http://localhost:4000/api/docs`).
+
+### Módulos, tags y schemas documentados
+- **Tags:** `Users`, `Orders`, `Deliveries`, `Mocks` y `Logger`.
+- **Schemas reutilizables (`components.schemas`):** `User`, `Order`, `Delivery`, `OrderItem`, `SuccessResponse` y `ErrorResponse`.
+- **Aclaraciones de alcance real:** la documentación refleja las rutas reales implementadas en la API; los módulos de `Orders` y `Deliveries` se agrupan con su simulación/carga en `/api/mocks/orders`, `/api/mocks/deliveries` y `/api/mocks/seed` (sin rutas CRUD HTTP directas en esta versión), y `GET /api/logs/test` figura bajo `Logger` como herramienta interna de validación y no como funcionalidad de negocio.
 
 ## Por qué separar la lógica entre Service y Repository
 
@@ -158,6 +170,7 @@ Todas las respuestas de error siguen el mismo formato:
 ## Endpoints disponibles
 
 - `GET /health` — Verificación básica del estado del servicio.
+- `GET /api/docs` — Interfaz interactiva de documentación OpenAPI / Swagger UI.
 - `GET /api/logs/test` — Endpoint interno de prueba que emite logs en los 6 niveles (`debug`, `http`, `info`, `warning`, `error`, `fatal`).
 - `GET /api/products` — Listar productos activos.
 - `GET /api/products/:id` — Obtener un producto por ID.
@@ -173,11 +186,14 @@ Todas las respuestas de error siguen el mismo formato:
 - `GET /api/mocks/deliveries?qty=3` — Genera entregas simuladas vinculadas a pedidos y repartidores (cuando aplica) **sin guardar** en MongoDB.
 - `POST /api/mocks/seed` — Inserta registros de prueba en MongoDB de forma controlada.
 
-## Cómo probar el logger, Mocking y Seed
+## Cómo probar Swagger, el logger, Mocking y Seed
 
-Con el servidor corriendo en `http://localhost:4000`, podés probar los endpoints desde PowerShell:
+Con el servidor corriendo en `http://localhost:4000`, podés probar la documentación y los endpoints desde el navegador o desde PowerShell:
 
-### 1. Probar el endpoint de prueba del logger (`GET /api/logs/test`)
+### 1. Explorar y probar endpoints desde Swagger UI
+Abrí `http://localhost:4000/api/docs` en el navegador, seleccioná el endpoint deseado (en `Users`, `Orders`, `Deliveries`, `Mocks` o `Logger`), hacé clic en **Try it out** y ejecutá la petición revisando parámetros, respuestas y códigos de error.
+
+### 2. Probar el endpoint de prueba del logger (`GET /api/logs/test`)
 
 ```powershell
 curl.exe -i -s http://localhost:4000/api/logs/test
@@ -197,7 +213,7 @@ npm start
 
 *(Luego volvé a `$env:NODE_ENV="development"` si seguís trabajando en desarrollo.)*
 
-### 2. Generar datos simulados sin guardar en la base
+### 3. Generar datos simulados sin guardar en la base
 
 ```powershell
 # Usuarios simulados (no se guardan en MongoDB)
@@ -210,7 +226,7 @@ Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/orders?qty=3
 Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/deliveries?qty=3"
 ```
 
-### 3. Insertar registros de prueba en MongoDB (`POST /api/mocks/seed`)
+### 4. Insertar registros de prueba en MongoDB (`POST /api/mocks/seed`)
 
 ```powershell
 # Insertar 10 usuarios de prueba en MongoDB
@@ -222,7 +238,7 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/mocks/seed?entity
 
 Entidades soportadas en `entity` para `POST /api/mocks/seed`: `users` (por defecto), `couriers`, `products`, `orders`, `deliveries` y `all`.
 
-### 4. Probar casos inválidos y manejo de errores
+### 5. Probar casos inválidos y manejo de errores
 
 Podés verificar que las validaciones y el middleware centralizado respondan con la estructura uniforme y registren el evento correspondiente en el logger:
 
