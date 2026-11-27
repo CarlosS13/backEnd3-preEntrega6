@@ -6,6 +6,7 @@ import orderRepository from "../repositories/order.repository.js";
 import deliveryRepository from "../repositories/delivery.repository.js";
 import { InvalidMockError, SeedError } from "../errors/AppError.js";
 import { ERROR_CODES } from "../errors/errorDictionary.js";
+import logger from "../config/logger.js";
 import {
   DELIVERY_STATUS,
   ORDER_PRIORITY,
@@ -19,6 +20,7 @@ function parseQuantity(rawQty, defaultQty = 5, maxQty = 100) {
   if (rawQty === undefined) return defaultQty;
   const parsed = Number(rawQty);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > maxQty) {
+    logger.warning(`Cantidad de mocks inválida recibida: qty=${rawQty} (permitido: 1..${maxQty})`);
     throw new InvalidMockError(
       ERROR_CODES.INVALID_MOCK_QTY,
       `El parámetro qty debe ser un entero entre 1 y ${maxQty}`
@@ -146,20 +148,27 @@ class MockService {
 
   previewUsers(qty, role) {
     if (role && !Object.values(USER_ROLES).includes(role)) {
+      logger.warning(`Rol inválido solicitado en previewUsers: role=${role}`);
       throw new InvalidMockError(
         ERROR_CODES.INVALID_ROLE,
         `Rol inválido. Valores permitidos: ${Object.values(USER_ROLES).join(", ")}`
       );
     }
-    return this.buildMockUsers(qty, role || null).map(({ _id, ...rest }) => rest);
+    const result = this.buildMockUsers(qty, role || null).map(({ _id, ...rest }) => rest);
+    logger.debug(`Generados ${result.length} usuarios mock en memoria`);
+    return result;
   }
 
   previewOrders(qty) {
-    return this.buildMockOrders(qty);
+    const result = this.buildMockOrders(qty);
+    logger.debug(`Generados ${result.length} pedidos mock en memoria`);
+    return result;
   }
 
   previewDeliveries(qty) {
-    return this.buildMockDeliveries(qty);
+    const result = this.buildMockDeliveries(qty);
+    logger.debug(`Generadas ${result.length} entregas mock en memoria`);
+    return result;
   }
 
   async seedCollection(entity = "users", qty = 10) {
@@ -182,6 +191,7 @@ class MockService {
     ];
 
     if (!validEntities.includes(normalizedEntity)) {
+      logger.warning(`Entidad inválida en seedCollection: entity=${entity}`);
       throw new InvalidMockError(
         ERROR_CODES.INVALID_MOCK_ENTITY,
         "Entidad inválida para seed. Opciones: users, couriers, products, orders, deliveries, all"
@@ -192,18 +202,21 @@ class MockService {
       if (normalizedEntity === "users" || normalizedEntity === "usuarios") {
         const users = this.buildMockUsers(count);
         const inserted = await userRepository.insertMany(users);
+        logger.info(`Seed completado: ${inserted.length} usuarios insertados`);
         return { insertados: inserted.length, coleccion: "usuarios" };
       }
 
       if (normalizedEntity === "couriers" || normalizedEntity === "repartidores") {
         const couriers = this.buildMockUsers(count, USER_ROLES.COURIER);
         const inserted = await userRepository.insertMany(couriers);
+        logger.info(`Seed completado: ${inserted.length} repartidores insertados`);
         return { insertados: inserted.length, coleccion: "repartidores" };
       }
 
       if (normalizedEntity === "products" || normalizedEntity === "productos") {
         const products = this.buildMockProducts(count);
         const inserted = await productRepository.insertMany(products);
+        logger.info(`Seed completado: ${inserted.length} productos insertados`);
         return { insertados: inserted.length, coleccion: "productos" };
       }
 
@@ -216,6 +229,7 @@ class MockService {
         );
         const orders = this.buildMockOrders(count, customers, products);
         const inserted = await orderRepository.insertMany(orders);
+        logger.info(`Seed completado: ${inserted.length} pedidos insertados`);
         return { insertados: inserted.length, coleccion: "pedidos" };
       }
 
@@ -234,6 +248,7 @@ class MockService {
         );
         const deliveries = this.buildMockDeliveries(count, orders, couriers);
         const inserted = await deliveryRepository.insertMany(deliveries);
+        logger.info(`Seed completado: ${inserted.length} entregas insertadas`);
         return { insertados: inserted.length, coleccion: "entregas" };
       }
 
@@ -253,6 +268,7 @@ class MockService {
         this.buildMockDeliveries(count, orders, couriers)
       );
 
+      logger.info(`Seed completo ejecutado con qty=${count}`);
       return {
         insertados: {
           usuarios: customers.length,

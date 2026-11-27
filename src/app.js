@@ -2,22 +2,31 @@ import express from "express";
 import productRoutes from "./routes/product.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import mockRoutes from "./routes/mock.routes.js";
+import logRoutes from "./routes/log.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import { NotFoundError } from "./errors/AppError.js";
 import { ERROR_CODES } from "./errors/errorDictionary.js";
 import { HTTP_STATUS } from "./utils/constants.js";
+import logger from "./config/logger.js";
 
 const app = express();
 
 app.use(express.json());
 
+app.use((req, res, next) => {
+  logger.http(`${req.method} ${req.originalUrl}`);
+  next();
+});
+
 app.get("/health", (req, res) => {
+  logger.info("Healthcheck solicitado en /health");
   res.status(HTTP_STATUS.OK).json({ status: "ok", service: "shipnow-api" });
 });
 
 app.use("/api/products", productRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/mocks", mockRoutes);
+app.use("/api/logs", logRoutes);
 
 app.use((req, res, next) => {
   next(

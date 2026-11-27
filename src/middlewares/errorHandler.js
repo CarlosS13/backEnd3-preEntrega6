@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "../utils/constants.js";
 import { AppError } from "../errors/AppError.js";
 import { ERROR_CODES, ERROR_DICTIONARY } from "../errors/errorDictionary.js";
+import logger from "../config/logger.js";
 
 function normalizeError(err) {
   if (err instanceof AppError) {
@@ -54,15 +55,14 @@ function normalizeError(err) {
 
 export function errorHandler(err, req, res, next) {
   const normalized = normalizeError(err);
+  const context = `${req.method} ${req.originalUrl} -> [${normalized.code}] ${normalized.message}`;
 
-  if (!normalized.isOperational || normalized.statusCode >= 500) {
-    console.error("[ErrorHandler]", {
-      method: req.method,
-      path: req.originalUrl,
-      code: normalized.code,
-      message: normalized.message,
-      originalError: err?.message,
-    });
+  if (normalized.code === ERROR_CODES.SEED_FAILED) {
+    logger.fatal(`Falla crítica en seed: ${context}${err?.message ? ` (${err.message})` : ""}`);
+  } else if (!normalized.isOperational || normalized.statusCode >= 500) {
+    logger.error(`Error inesperado en servidor: ${context}${err?.message ? ` (${err.message})` : ""}`);
+  } else {
+    logger.warning(`Error controlado/dominio: ${context}`);
   }
 
   res.status(normalized.statusCode).json({

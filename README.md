@@ -1,6 +1,6 @@
-# ShipNow API — Pre-entrega Módulo 3 (Manejo profesional de errores)
+# ShipNow API — Pre-entrega Módulo 4 (Logging y monitoreo básico)
 
-API de **ShipNow** organizada bajo una arquitectura por capas (**Controller → Service → Repository**), con validación de variables de entorno al arranque, constantes inmutables de dominio, módulo de **mocking** y **carga controlada de datos de prueba (`seed`)** y un **sistema centralizado de manejo de errores** mediante errores personalizados, diccionario de errores y middleware global.
+API de **ShipNow** organizada bajo una arquitectura por capas (**Controller → Service → Repository**), con validación de variables de entorno al arranque, constantes inmutables de dominio, módulo de **mocking** y **carga controlada de datos de prueba (`seed`)**, **sistema centralizado de manejo de errores** mediante errores personalizados, diccionario de errores y middleware global, y **logging centralizado con Winston** con rotación diaria de archivos.
 
 ## Estructura del proyecto
 
@@ -15,7 +15,8 @@ shipnow-api/
     ├── server.js
     ├── config/
     │   ├── index.js
-    │   └── database.js
+    │   ├── database.js
+    │   └── logger.js
     ├── controllers/
     │   ├── mock.controller.js
     │   ├── product.controller.js
@@ -36,6 +37,7 @@ shipnow-api/
     │   ├── product.repository.js
     │   └── user.repository.js
     ├── routes/
+    │   ├── log.routes.js
     │   ├── mock.routes.js
     │   ├── product.routes.js
     │   └── user.routes.js
@@ -56,8 +58,8 @@ shipnow-api/
 ### 2. Clonar el repositorio e instalar dependencias
 
 ```bash
-git clone https://github.com/CarlosS13/backEnd3-preEntrega3.git
-cd backEnd3-preEntrega3
+git clone <URL_DE_TU_REPOSITORIO_PRE_ENTREGA_4>
+cd <CARPETA_DEL_REPOSITORIO>
 npm install
 ```
 
@@ -72,11 +74,11 @@ cp .env.example .env
 *(En Windows PowerShell podés usar `Copy-Item .env.example .env`.)*
 
 Variables definidas en `.env`:
-- `NODE_ENV`: entorno de ejecución (por ejemplo, `development` o `production`).
+- `NODE_ENV`: entorno de ejecución (`development` o `production`). Define el nivel mínimo de registro en consola y en el log combinado (`debug` en `development`; `info` en `production`).
 - `PORT`: puerto HTTP en el que escuchará el servidor (por defecto `3000`, o el que indiques, como `4000`).
 - `MONGODB_URI`: cadena de conexión a MongoDB. Es obligatoria; si falta o está vacía, `src/config/index.js` lanza un error descriptivo al iniciar y detiene el arranque.
 
-> Nota: el archivo `.env` está excluido mediante `.gitignore` y nunca debe subirse al repositorio.
+> Nota: los archivos `.env`, `node_modules/` y la carpeta `logs/` están excluidos mediante `.gitignore` y nunca deben subirse al repositorio.
 
 ### 4. Levantar el servidor
 
@@ -101,9 +103,37 @@ Separar **Service** y **Repository** permite aplicar el principio de responsabil
 - **Repository (acceso a datos / Mongoose):** es la única capa que conoce Mongoose y ejecuta consultas contra MongoDB. Encapsula filtros por defecto (como excluir registros eliminados o inactivos), proyecciones de campos (`select` / `projection`), operaciones `insertMany` para la carga controlada y consultas CRUD sin tomar decisiones de negocio ni manejar `req` o `res`. De este modo, si cambia la forma de consultar o persistir datos en MongoDB, el impacto queda contenido en el Repository y no se filtra hacia el resto de la aplicación.
 - **Service (lógica de negocio y mocking):** concentra las reglas del dominio de ShipNow y la construcción coherente de datos simulados: validar campos obligatorios, evitar duplicados de `sku` o `email`, usar las constantes de `src/utils/constants.js` para roles (`USER`, `COURIER`, `ADMIN`), estados y prioridades de pedidos y estados de entregas, y respetar las relaciones entre entidades (pedido asociado a un usuario/cliente y entrega asociada a un pedido y, cuando corresponde, a un repartidor con rol `COURIER`). Al no depender directamente de Mongoose ni del protocolo HTTP, la lógica resulta más clara, mantenible y fácil de probar.
 
+## Logging y monitoreo básico con Winston
+
+El sistema de logging centralizado está configurado en `src/config/logger.js` utilizando **Winston** y **`winston-daily-rotate-file`**, integrándose con el arranque del servidor, la conexión a MongoDB, los servicios (`mock.service.js`, `user.service.js`, `product.service.js`), el middleware HTTP de rutas y el middleware global de errores (`src/middlewares/errorHandler.js`).
+
+### Niveles de log definidos
+De menor a mayor severidad:
+- `debug`: detalle técnico o diagnóstico en desarrollo.
+- `http`: trazas de peticiones HTTP entrantes.
+- `info`: eventos operativos normales (arranque del servidor, conexión a MongoDB, `seed` completado, altas/actualizaciones/bajas).
+- `warning`: errores controlados o de negocio/validación (cantidades o roles inválidos, recursos no encontrados, conflictos, rutas inexistentes).
+- `error`: fallas inesperadas del servidor o errores no operativos.
+- `fatal`: fallas críticas (fallo al conectar a MongoDB, fallo en el arranque de la aplicación o `SEED_FAILED`).
+
+### Comportamiento según entorno (`NODE_ENV`)
+- **`development`** (por defecto): muestra en consola y guarda en el log combinado desde `debug` (`debug`, `http`, `info`, `warning`, `error`, `fatal`).
+- **`production`**: aplica un nivel mínimo `info` en consola y en el log combinado (`info`, `warning`, `error`, `fatal`), reduciendo el ruido de `debug` y `http`.
+
+### Persistencia y rotación de archivos en `logs/`
+Los archivos generados se almacenan en la carpeta `logs/` (ignorada en Git mediante `.gitignore`) con rotación diaria (`YYYY-MM-DD`), límite de tamaño de `10m` y retención de `14d`:
+- `logs/error-YYYY-MM-DD.log`: filtra y guarda **únicamente** los niveles `error` y `fatal`.
+- `logs/combined-YYYY-MM-DD.log`: guarda el registro consolidado según el nivel activo del entorno.
+
+Formato de salida:
+```text
+2026-11-26 23:39:08 [info] Conexión a MongoDB establecida (development)
+2026-11-26 23:39:08 [info] Servidor ShipNow escuchando en http://localhost:4000
+```
+
 ## Manejo centralizado de errores
 
-Las rutas y controllers derivan cualquier excepción hacia el middleware global (`src/middlewares/errorHandler.js`), que es el único punto encargado de construir y enviar las respuestas de error. Los `services` (y el fallback de ruta inexistente en `src/app.js`) lanzan errores tipados (`AppError`, `ValidationError`, `NotFoundError`, `ConflictError`, `InvalidMockError` y `SeedError` en `src/errors/AppError.js`) respaldados por `ERROR_CODES` y `ERROR_DICTIONARY` en `src/errors/errorDictionary.js`, mientras que el middleware también normaliza errores técnicos de Mongoose o JSON malformado.
+Las rutas y controllers derivan cualquier excepción hacia el middleware global (`src/middlewares/errorHandler.js`), que es el único punto encargado de construir y enviar las respuestas de error y de registrar el evento en Winston (`warning` para errores controlados/dominio, `error` para errores inesperados y `fatal` para fallas críticas como `SEED_FAILED`). Los `services` (y el fallback de ruta inexistente en `src/app.js`) lanzan errores tipados (`AppError`, `ValidationError`, `NotFoundError`, `ConflictError`, `InvalidMockError` y `SeedError` en `src/errors/AppError.js`) respaldados por `ERROR_CODES` y `ERROR_DICTIONARY` en `src/errors/errorDictionary.js`, mientras que el middleware también normaliza errores técnicos de Mongoose o JSON malformado.
 
 ## Estructura uniforme de respuesta de error
 
@@ -128,6 +158,7 @@ Todas las respuestas de error siguen el mismo formato:
 ## Endpoints disponibles
 
 - `GET /health` — Verificación básica del estado del servicio.
+- `GET /api/logs/test` — Endpoint interno de prueba que emite logs en los 6 niveles (`debug`, `http`, `info`, `warning`, `error`, `fatal`).
 - `GET /api/products` — Listar productos activos.
 - `GET /api/products/:id` — Obtener un producto por ID.
 - `POST /api/products` — Crear un nuevo producto.
@@ -142,11 +173,31 @@ Todas las respuestas de error siguen el mismo formato:
 - `GET /api/mocks/deliveries?qty=3` — Genera entregas simuladas vinculadas a pedidos y repartidores (cuando aplica) **sin guardar** en MongoDB.
 - `POST /api/mocks/seed` — Inserta registros de prueba en MongoDB de forma controlada.
 
-## Cómo probar los endpoints de Mocking y Seed
+## Cómo probar el logger, Mocking y Seed
 
 Con el servidor corriendo en `http://localhost:4000`, podés probar los endpoints desde PowerShell:
 
-### 1. Generar datos simulados sin guardar en la base
+### 1. Probar el endpoint de prueba del logger (`GET /api/logs/test`)
+
+```powershell
+curl.exe -i -s http://localhost:4000/api/logs/test
+```
+
+Al ejecutarlo en `development`:
+- Verás en la consola los niveles `debug`, `http`, `info`, `warning`, `error` y `fatal`.
+- En `logs/error-YYYY-MM-DD.log` solo se persistirán las líneas `error` y `fatal`.
+- En `logs/combined-YYYY-MM-DD.log` quedará el registro rotado por fecha.
+
+Para verificar el modo `production`:
+
+```powershell
+$env:NODE_ENV="production"
+npm start
+```
+
+*(Luego volvé a `$env:NODE_ENV="development"` si seguís trabajando en desarrollo.)*
+
+### 2. Generar datos simulados sin guardar en la base
 
 ```powershell
 # Usuarios simulados (no se guardan en MongoDB)
@@ -159,7 +210,7 @@ Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/orders?qty=3
 Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/deliveries?qty=3"
 ```
 
-### 2. Insertar registros de prueba en MongoDB (`POST /api/mocks/seed`)
+### 3. Insertar registros de prueba en MongoDB (`POST /api/mocks/seed`)
 
 ```powershell
 # Insertar 10 usuarios de prueba en MongoDB
@@ -171,26 +222,26 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/mocks/seed?entity
 
 Entidades soportadas en `entity` para `POST /api/mocks/seed`: `users` (por defecto), `couriers`, `products`, `orders`, `deliveries` y `all`.
 
-### 3. Probar casos inválidos y manejo de errores
+### 4. Probar casos inválidos y manejo de errores
 
-Podés verificar que las validaciones y el middleware centralizado respondan con la estructura uniforme ante entradas inválidas o fallas:
+Podés verificar que las validaciones y el middleware centralizado respondan con la estructura uniforme y registren el evento correspondiente en el logger:
 
 ```powershell
 # Ruta inexistente (espera HTTP 404 - code: NOT_FOUND)
-Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/ruta-inexistente"
+curl.exe -i -s http://localhost:4000/api/ruta-inexistente
 
 # Cantidad negativa o cero en mocks (espera HTTP 400 - code: INVALID_MOCK_QTY)
-Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/users?qty=-3"
-Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/orders?qty=0"
+curl.exe -i -s "http://localhost:4000/api/mocks/users?qty=-3"
+curl.exe -i -s "http://localhost:4000/api/mocks/orders?qty=0"
 
 # Entidad o rol inválido en mocks (espera HTTP 400 - code: INVALID_MOCK_ENTITY / INVALID_ROLE)
-Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/mocks/seed?entity=inexistente&qty=2"
-Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/users?role=INVALIDO"
+curl.exe -i -s -X POST "http://localhost:4000/api/mocks/seed?entity=inexistente&qty=2"
+curl.exe -i -s "http://localhost:4000/api/mocks/users?role=INVALIDO"
 
 # ID con formato inválido (espera HTTP 400 - code: INVALID_ID) o recurso inexistente (espera HTTP 404 - code: PRODUCT_NOT_FOUND)
-Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/users/123-invalido"
-Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/products/65f1a2b3c4d5e6f7a8b9c0d1"
+curl.exe -i -s http://localhost:4000/api/users/123-invalido
+curl.exe -i -s http://localhost:4000/api/products/65f1a2b3c4d5e6f7a8b9c0d1"
 
 # Falla en carga a MongoDB (espera HTTP 500 - code: SEED_FAILED si MongoDB no está disponible o falla la inserción)
-Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/mocks/seed?entity=users&qty=5"
+curl.exe -i -s -X POST "http://localhost:4000/api/mocks/seed?entity=users&qty=5"
 ```
