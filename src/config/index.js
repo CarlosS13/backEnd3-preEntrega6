@@ -2,13 +2,15 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const requiredEnvVars = ["MONGODB_URI"];
+const env = process.env.NODE_ENV || "development";
+const resolvedMongoUri =
+  env === "test" && process.env.MONGODB_URI_TEST?.trim()
+    ? process.env.MONGODB_URI_TEST.trim()
+    : process.env.MONGODB_URI?.trim();
 
-const missingVars = requiredEnvVars.filter((key) => !process.env[key]?.trim());
-
-if (missingVars.length > 0) {
+if (!resolvedMongoUri) {
   throw new Error(
-    `[Config Error] Faltan variables de entorno obligatorias: ${missingVars.join(", ")}. Revisá tu archivo .env o .env.example.`
+    "[Config Error] Faltan variables de entorno obligatorias: MONGODB_URI. Revisá tu archivo .env o .env.example."
   );
 }
 
@@ -18,9 +20,9 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 const config = Object.freeze({
-  env: process.env.NODE_ENV || "development",
+  env,
   port,
-  mongoUri: process.env.MONGODB_URI.trim(),
+  mongoUri: resolvedMongoUri,
 });
 
 export default config;

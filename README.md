@@ -1,6 +1,6 @@
-# ShipNow API — Pre-entrega Módulo 5 (Documentación de API con Swagger)
+# ShipNow API — Pre-entrega Módulo 6 (Testing funcional con Mocha, Chai y Supertest)
 
-API de **ShipNow** organizada bajo una arquitectura por capas (**Controller → Service → Repository**), con validación de variables de entorno al arranque, constantes inmutables de dominio, módulo de **mocking** y **carga controlada de datos de prueba (`seed`)**, **sistema centralizado de manejo de errores** mediante errores personalizados, diccionario de errores y middleware global, **logging centralizado con Winston** con rotación diaria de archivos y **documentación interactiva OpenAPI / Swagger UI**.
+API de **ShipNow** organizada bajo una arquitectura por capas (**Controller → Service → Repository**), con validación de variables de entorno al arranque, constantes inmutables de dominio, módulo de **mocking** y **carga controlada de datos de prueba (`seed`)**, **sistema centralizado de manejo de errores** mediante errores personalizados, diccionario de errores y middleware global, **logging centralizado con Winston** con rotación diaria de archivos, **documentación interactiva OpenAPI / Swagger UI** y **suite de pruebas funcionales automatizadas con Mocha, Chai y Supertest**.
 
 ## Estructura del proyecto
 
@@ -10,44 +10,49 @@ shipnow-api/
 ├── .gitignore
 ├── package.json
 ├── README.md
-└── src/
-    ├── app.js
-    ├── server.js
-    ├── config/
-    │   ├── index.js
-    │   ├── database.js
-    │   ├── logger.js
-    │   └── swagger.js
-    ├── controllers/
-    │   ├── mock.controller.js
-    │   ├── product.controller.js
-    │   └── user.controller.js
-    ├── errors/
-    │   ├── AppError.js
-    │   └── errorDictionary.js
-    ├── middlewares/
-    │   └── errorHandler.js
-    ├── models/
-    │   ├── Delivery.js
-    │   ├── Order.js
-    │   ├── Product.js
-    │   └── User.js
-    ├── repositories/
-    │   ├── delivery.repository.js
-    │   ├── order.repository.js
-    │   ├── product.repository.js
-    │   └── user.repository.js
-    ├── routes/
-    │   ├── log.routes.js
-    │   ├── mock.routes.js
-    │   ├── product.routes.js
-    │   └── user.routes.js
-    ├── services/
-    │   ├── mock.service.js
-    │   ├── product.service.js
-    │   └── user.service.js
-    └── utils/
-        └── constants.js
+├── src/
+│   ├── app.js
+│   ├── server.js
+│   ├── config/
+│   │   ├── index.js
+│   │   ├── database.js
+│   │   ├── logger.js
+│   │   └── swagger.js
+│   ├── controllers/
+│   │   ├── mock.controller.js
+│   │   ├── product.controller.js
+│   │   └── user.controller.js
+│   ├── errors/
+│   │   ├── AppError.js
+│   │   └── errorDictionary.js
+│   ├── middlewares/
+│   │   └── errorHandler.js
+│   ├── models/
+│   │   ├── Delivery.js
+│   │   ├── Order.js
+│   │   ├── Product.js
+│   │   └── User.js
+│   ├── repositories/
+│   │   ├── delivery.repository.js
+│   │   ├── order.repository.js
+│   │   ├── product.repository.js
+│   │   └── user.repository.js
+│   ├── routes/
+│   │   ├── log.routes.js
+│   │   ├── mock.routes.js
+│   │   ├── product.routes.js
+│   │   └── user.routes.js
+│   ├── services/
+│   │   ├── mock.service.js
+│   │   ├── product.service.js
+│   │   └── user.service.js
+│   └── utils/
+│       └── constants.js
+└── tests/
+    ├── setup.js
+    ├── users.test.js
+    ├── mocks.test.js
+    └── logger.swagger.test.js
 ```
 
 ## Cómo correr el proyecto localmente
@@ -59,7 +64,7 @@ shipnow-api/
 ### 2. Clonar el repositorio e instalar dependencias
 
 ```bash
-git clone <URL_DE_TU_REPOSITORIO_PRE_ENTREGA_5>
+git clone <URL_DE_TU_REPOSITORIO_PRE_ENTREGA_6>
 cd <CARPETA_DEL_REPOSITORIO>
 npm install
 ```
@@ -75,9 +80,10 @@ cp .env.example .env
 *(En Windows PowerShell podés usar `Copy-Item .env.example .env`.)*
 
 Variables definidas en `.env`:
-- `NODE_ENV`: entorno de ejecución (`development` o `production`). Define el nivel mínimo de registro en consola y en el log combinado (`debug` en `development`; `info` en `production`).
+- `NODE_ENV`: entorno de ejecución (`development`, `production` o `test`). Define el nivel mínimo de registro en consola y en el log combinado (`debug` en `development`/`test`; `info` en `production`) y el comportamiento de resolución de base de datos en `src/config/index.js`.
 - `PORT`: puerto HTTP en el que escuchará el servidor (por defecto `3000`, o el que indiques, como `4000`).
-- `MONGODB_URI`: cadena de conexión a MongoDB. Es obligatoria; si falta o está vacía, `src/config/index.js` lanza un error descriptivo al iniciar y detiene el arranque.
+- `MONGODB_URI`: cadena de conexión a MongoDB. Es obligatoria; si falta o está vacía (y no hay `MONGODB_URI_TEST` en modo `test`), `src/config/index.js` lanza un error descriptivo al iniciar y detiene el arranque.
+- `MONGODB_URI_TEST`: opcional; cadena de conexión alternativa utilizada cuando `NODE_ENV=test`. Si no se define, se reutiliza `MONGODB_URI` con limpieza automática de los registros generados por las pruebas.
 
 > Nota: los archivos `.env`, `node_modules/` y la carpeta `logs/` están excluidos mediante `.gitignore` y nunca deben subirse al repositorio.
 
@@ -108,6 +114,24 @@ La configuración de OpenAPI 3.0 está separada de las rutas en `src/config/swag
 - **Schemas reutilizables (`components.schemas`):** `User`, `Order`, `Delivery`, `OrderItem`, `SuccessResponse` y `ErrorResponse`.
 - **Aclaraciones de alcance real:** la documentación refleja las rutas reales implementadas en la API; los módulos de `Orders` y `Deliveries` se agrupan con su simulación/carga en `/api/mocks/orders`, `/api/mocks/deliveries` y `/api/mocks/seed` (sin rutas CRUD HTTP directas en esta versión), y `GET /api/logs/test` figura bajo `Logger` como herramienta interna de validación y no como funcionalidad de negocio.
 
+## Testing funcional (Mocha, Chai y Supertest)
+
+La suite de pruebas funcionales automatizadas está ubicada en `tests/` e importa `src/app.js` directamente mediante **Supertest**, permitiendo ejecutar las pruebas sin levantar manualmente un servidor ni abrir un puerto extra.
+
+- **Herramientas utilizadas:** **Mocha** (estructura y ejecución de pruebas con `describe`, `it` y hooks), **Chai** (`expect` para validar códigos de estado HTTP, estructura del body y propiedades) y **Supertest** (`request(app)` para peticiones HTTP contra la aplicación Express).
+- **Cómo ejecutar los tests:**
+  En Windows PowerShell:
+  ```powershell
+  $env:NODE_ENV="test"; npm test
+  ```
+  El script `"test"` en `package.json` ejecuta `mocha "tests/**/*.test.js" --exit`. La suite está diseñada para ser repetible y puede correrse varias veces seguidas sin borrar datos a mano.
+- **Módulos y escenarios cubiertos:**
+  - **Users (`tests/users.test.js`):** listado de usuarios (`GET /api/users`), creación de usuario válido (`POST /api/users`), consulta por ID (`GET /api/users/:id`), actualización de rol (`PATCH /api/users/:id/role`) y casos de error (`400` por datos incompletos, `400` con código `INVALID_ROLE` ante rol inválido y `404` con código `USER_NOT_FOUND` ante ID inexistente).
+  - **Mocks (`tests/mocks.test.js`):** generación en memoria de usuarios (`GET /api/mocks/users?qty=2`), pedidos (`GET /api/mocks/orders?qty=2`), entregas (`GET /api/mocks/deliveries?qty=2`) validando cantidad y estructura, y caso de error `400` con código `INVALID_MOCK_QTY` ante cantidad inválida (`qty=-3`).
+  - **Logger, Swagger y rutas inexistentes (`tests/logger.swagger.test.js`):** prueba del endpoint de logger (`GET /api/logs/test` con `success: true` y niveles esperados), acceso a la interfaz de Swagger UI (`GET /api/docs/`) y manejo de ruta inexistente (`GET /api/ruta-inexistente` devolviendo `404` con código `NOT_FOUND`).
+- **Base de datos de testing y estrategia de limpieza:** no es obligatorio crear ni conectar una base de datos externa nueva; si no se especifica `MONGODB_URI_TEST`, se reutiliza la conexión configurada y `tests/setup.js` conecta a MongoDB cuando es necesario y elimina automáticamente solo los registros de prueba (`@shipnow-e2e-test.com`) antes de iniciar, después de cada test y al finalizar la suite (`before`, `afterEach`, `after`). Si se desea aislar aún más, puede configurarse `MONGODB_URI_TEST`.
+- **Variables de entorno necesarias:** `NODE_ENV=test` al ejecutar la suite, junto con `MONGODB_URI` (o `MONGODB_URI_TEST` cuando `NODE_ENV=test`), y `PORT` si se personaliza el puerto.
+
 ## Por qué separar la lógica entre Service y Repository
 
 Separar **Service** y **Repository** permite aplicar el principio de responsabilidad única y aislar las reglas del negocio de los detalles de persistencia:
@@ -131,6 +155,7 @@ De menor a mayor severidad:
 ### Comportamiento según entorno (`NODE_ENV`)
 - **`development`** (por defecto): muestra en consola y guarda en el log combinado desde `debug` (`debug`, `http`, `info`, `warning`, `error`, `fatal`).
 - **`production`**: aplica un nivel mínimo `info` en consola y en el log combinado (`info`, `warning`, `error`, `fatal`), reduciendo el ruido de `debug` y `http`.
+- **`test`**: permite ejecutar la suite de pruebas sin levantar el servidor HTTP en un puerto fijo y con resolución de URI compatible con pruebas.
 
 ### Persistencia y rotación de archivos en `logs/`
 Los archivos generados se almacenan en la carpeta `logs/` (ignorada en Git mediante `.gitignore`) con rotación diaria (`YYYY-MM-DD`), límite de tamaño de `10m` y retención de `14d`:
@@ -186,14 +211,19 @@ Todas las respuestas de error siguen el mismo formato:
 - `GET /api/mocks/deliveries?qty=3` — Genera entregas simuladas vinculadas a pedidos y repartidores (cuando aplica) **sin guardar** en MongoDB.
 - `POST /api/mocks/seed` — Inserta registros de prueba en MongoDB de forma controlada.
 
-## Cómo probar Swagger, el logger, Mocking y Seed
+## Cómo probar Swagger, el logger, Mocking, Seed y los Tests
 
 Con el servidor corriendo en `http://localhost:4000`, podés probar la documentación y los endpoints desde el navegador o desde PowerShell:
 
-### 1. Explorar y probar endpoints desde Swagger UI
+### 1. Ejecutar la suite de tests funcionales
+```powershell
+$env:NODE_ENV="test"; npm test
+```
+
+### 2. Explorar y probar endpoints desde Swagger UI
 Abrí `http://localhost:4000/api/docs` en el navegador, seleccioná el endpoint deseado (en `Users`, `Orders`, `Deliveries`, `Mocks` o `Logger`), hacé clic en **Try it out** y ejecutá la petición revisando parámetros, respuestas y códigos de error.
 
-### 2. Probar el endpoint de prueba del logger (`GET /api/logs/test`)
+### 3. Probar el endpoint de prueba del logger (`GET /api/logs/test`)
 
 ```powershell
 curl.exe -i -s http://localhost:4000/api/logs/test
@@ -213,7 +243,7 @@ npm start
 
 *(Luego volvé a `$env:NODE_ENV="development"` si seguís trabajando en desarrollo.)*
 
-### 3. Generar datos simulados sin guardar en la base
+### 4. Generar datos simulados sin guardar en la base
 
 ```powershell
 # Usuarios simulados (no se guardan en MongoDB)
@@ -226,7 +256,7 @@ Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/orders?qty=3
 Invoke-RestMethod -Method Get -Uri "http://localhost:4000/api/mocks/deliveries?qty=3"
 ```
 
-### 4. Insertar registros de prueba en MongoDB (`POST /api/mocks/seed`)
+### 5. Insertar registros de prueba en MongoDB (`POST /api/mocks/seed`)
 
 ```powershell
 # Insertar 10 usuarios de prueba en MongoDB
@@ -238,7 +268,7 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/mocks/seed?entity
 
 Entidades soportadas en `entity` para `POST /api/mocks/seed`: `users` (por defecto), `couriers`, `products`, `orders`, `deliveries` y `all`.
 
-### 5. Probar casos inválidos y manejo de errores
+### 6. Probar casos inválidos y manejo de errores
 
 Podés verificar que las validaciones y el middleware centralizado respondan con la estructura uniforme y registren el evento correspondiente en el logger:
 
