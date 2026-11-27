@@ -64,8 +64,8 @@ shipnow-api/
 ### 2. Clonar el repositorio e instalar dependencias
 
 ```bash
-git clone <URL_DE_TU_REPOSITORIO_PRE_ENTREGA_6>
-cd <CARPETA_DEL_REPOSITORIO>
+git clone https://github.com/CarlosS13/backEnd3-preEntrega6.git
+cd backEnd3-preEntrega6
 npm install
 ```
 
